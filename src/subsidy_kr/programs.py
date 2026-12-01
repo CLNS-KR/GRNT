@@ -39,6 +39,7 @@ from datetime import date, timedelta
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from . import deadlines, regions
+from .clock import today_kst
 
 TRACK_PERSONAL = "personal"
 TRACK_BUSINESS = "business"
@@ -603,7 +604,7 @@ def is_current(record: Dict[str, Any], today: Optional[date] = None,
     지난 공고(수년 전)를 카탈로그에 쌓아 두면 검색이 과거 공고로 채워집니다.
     K-Startup 은 2016년부터 3만 건이 오므로 동기화 때 이 함수로 걸러 냅니다.
     """
-    now = today or date.today()
+    now = today or today_kst()
     business = record.get("business") or {}
     if business.get("recruiting") == "closed":
         return False

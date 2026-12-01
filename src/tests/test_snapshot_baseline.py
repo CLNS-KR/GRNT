@@ -22,6 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
 from subsidy_kr import api, refresh_catalog, snapshots  # noqa: E402
+from subsidy_kr.clock import today_kst  # noqa: E402
 from subsidy_kr.catalog import Catalog, normalize_service  # noqa: E402
 
 
@@ -122,7 +123,7 @@ class SnapshotBaselineTest(unittest.TestCase):
         payload = {"meta": {"dataset_id": "TEST", "catalog_state": "synced"},
                    "services": [{"서비스ID": "T-1", "서비스명": "제도 하나",
                                  "소관기관명": "테스트기관", "신청기한":
-                                     f"{date.today()} ~ {date.today().replace(year=date.today().year + 1)}"}]}
+                                     f"{today_kst()} ~ {today_kst().replace(year=today_kst().year + 1)}"}]}
         with open(os.path.join(self.root, "catalog.json"), "w", encoding="utf-8") as handle:
             json.dump(payload, handle, ensure_ascii=False)
         report = refresh_catalog.refresh(data_dir=self.root, offline=True, log=lambda _m: None)

@@ -17,6 +17,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import quote
 
 from .redact import mask_emails
+from .clock import today_kst
 from .regions_data import SIGUNGU_BY_SIDO as _RAW_SIGUNGU_BY_SIDO
 
 # 지역 택소노미 버전 — 개편으로 이름·구성이 바뀌면 올린다.
@@ -673,7 +674,7 @@ def _generated(catalog: Any) -> str:
 def _year(catalog: Any) -> str:
     """제목 연도 — 카탈로그 기준일에서 가져오고, 없으면 오늘 연도."""
     generated = _generated(catalog)
-    return generated[:4] if len(generated) >= 4 else str(date.today().year)
+    return generated[:4] if len(generated) >= 4 else str(today_kst().year)
 
 
 def _faq_pairs(sido: str, stats: Dict[str, Any], generated: str) -> List[Tuple[str, str]]:

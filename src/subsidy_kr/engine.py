@@ -31,6 +31,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from . import conditions, models, programs, redact, regions, synonyms
 from .catalog import Catalog, Service, browse_sort_key
+from .clock import today_kst
 
 PASS = "pass"
 FAIL = "fail"
@@ -75,7 +76,7 @@ def _as_float(value: Any) -> Optional[float]:
 def normalize_profile(raw: Optional[Dict[str, Any]], today: Optional[date] = None) -> Dict[str, Any]:
     """사용자 입력을 판정 가능한 형태로 정리한다(원문 입력은 보관하지 않는다)."""
     raw = raw if isinstance(raw, dict) else {}
-    now = today or datetime.now().date()
+    now = today or today_kst()
 
     birth_year = _as_int(raw.get("birth_year"))
     age = _as_int(raw.get("age"))
@@ -1582,7 +1583,7 @@ def _browse_result(catalog: Catalog, profile: Dict[str, Any], *, limit: int,
     data = catalog.browse_pool(sido=region.get("sido"), sigungu=region.get("sigungu"),
                                track=profile.get("track", "all"),
                                business_declared=False, include_closed=include_closed,
-                               max_scan=max_scan, per_kind=cap, today=date.today())
+                               max_scan=max_scan, per_kind=cap, today=today_kst())
     total = int(data.get("total") or 0)
     by_kind_raw = data.get("by_kind") or {}
     by_kind = {kind: int(by_kind_raw.get(kind) or 0) for kind in KINDS}

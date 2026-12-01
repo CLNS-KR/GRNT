@@ -13,6 +13,7 @@ from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import programs, regions, synonyms
+from .clock import today_kst
 from .catalog import BROWSE_CACHE_MAX, Catalog, Service, normalize_service, search_text
 
 # 색인 스키마 버전 — json·지역 택소노미와 따로 본다. 계산해 둔 열(종류·마감일)이 없는
@@ -455,7 +456,7 @@ class SQLiteCatalog:
                                         sigungu=sigungu)
         limit = max(0, int(max_scan))
         per = max(1, int(per_kind))
-        ref = (today or date.today()).isoformat()
+        ref = (today or today_kst()).isoformat()
         key = (sido or "", sigungu or "", str(track), bool(business_declared),
                bool(include_closed), limit, per, ref)
         cache = self.memo.get("browse_pools")

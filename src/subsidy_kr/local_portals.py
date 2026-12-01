@@ -18,6 +18,7 @@ from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from . import deadlines, programs, regions
+from .clock import today_kst
 
 DEFAULT_HEADERS = {
     "User-Agent": (
@@ -232,7 +233,7 @@ def _fetch_html(url: str, timeout: float = 8.0,
 # ---------------------------------------------------------------------------
 def parse_bokjion_list_html(body: str, *, today: Optional[date] = None,
                             include_expired: bool = False) -> List[Dict[str, Any]]:
-    now = today or datetime.now().date()
+    now = today or today_kst()
     records: List[Dict[str, Any]] = []
     seen: Set[str] = set()
 
@@ -307,7 +308,7 @@ def fetch_bupyeong_bokjion(*, max_pages: int = 5, today: Optional[date] = None,
 # ---------------------------------------------------------------------------
 def parse_incheon_benefit_html(body: str, *, today: Optional[date] = None,
                                include_expired: bool = False) -> List[Dict[str, Any]]:
-    now = today or datetime.now().date()
+    now = today or today_kst()
     # 보조금24 섹션 이전("인천광역시 혜택·지원"만) 또는 전체에서 중복 제거
     marker = "보조금24 혜택·지원"
     section = body.split(marker, 1)[0] if marker in body else body
@@ -384,7 +385,7 @@ def fetch_incheon_benefit(*, today: Optional[date] = None,
 # ---------------------------------------------------------------------------
 def parse_incheon_1in_html(body: str, *, today: Optional[date] = None,
                            include_expired: bool = False) -> List[Dict[str, Any]]:
-    now = today or datetime.now().date()
+    now = today or today_kst()
     records: List[Dict[str, Any]] = []
     seen: Set[str] = set()
     for _no, area_raw, q_param, title_raw, period_raw in _IC1_ROW_RE.findall(body):
@@ -446,7 +447,7 @@ def fetch_incheon_1in(*, today: Optional[date] = None,
 # 4. 서울특별시: 서울복지포털 (wis.seoul.go.kr)
 # ---------------------------------------------------------------------------
 def parse_seoul_wis_html(body: str, *, today: Optional[date] = None) -> List[Dict[str, Any]]:
-    now = today or datetime.now().date()
+    now = today or today_kst()
     records: List[Dict[str, Any]] = []
     seen_titles: Set[str] = set()
     for seq, cat_raw, title_raw, desc_raw in _SEOUL_ITEM_RE.findall(body):
@@ -501,7 +502,7 @@ _GG24_ITEM_RE = re.compile(r'<li\s+class="board-boxlist__item">(.*?)</li>', re.S
 
 def parse_gg24_list_html(body: str, *, today: Optional[date] = None,
                          include_expired: bool = False) -> List[Dict[str, Any]]:
-    now = today or datetime.now().date()
+    now = today or today_kst()
     records: List[Dict[str, Any]] = []
     seen: Set[str] = set()
 
@@ -596,7 +597,7 @@ _SEJONG_CARD_RE = re.compile(
 
 
 def parse_sejong_subsidy_html(body: str, *, today: Optional[date] = None) -> List[Dict[str, Any]]:
-    now = today or datetime.now().date()
+    now = today or today_kst()
     records: List[Dict[str, Any]] = []
     seen: Set[str] = set()
     for seq, title_raw, desc_raw in _SEJONG_CARD_RE.findall(body):
@@ -676,7 +677,7 @@ def _infer_sigungu_from_org(sido: str, org_name: str) -> str:
 
 def parse_broso_list_html(body: str, *, slug: str, sido: str,
                           today: Optional[date] = None) -> List[Dict[str, Any]]:
-    now = today or datetime.now().date()
+    now = today or today_kst()
     records: List[Dict[str, Any]] = []
     seen: Set[str] = set()
     base_url = BROSO_URL_TMPL.format(slug=slug)

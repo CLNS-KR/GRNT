@@ -26,6 +26,7 @@ PROJECT = os.path.dirname(SRC)
 sys.path.insert(0, SRC)
 
 from subsidy_kr import engine, models, pseo  # noqa: E402
+from subsidy_kr.clock import today_kst  # noqa: E402
 from subsidy_kr.catalog import Catalog, load_catalog, normalize_service, sample_catalog  # noqa: E402
 from subsidy_kr.catalog import browse_sort_key  # noqa: E402
 from subsidy_kr.sample_data import services as sample_services  # noqa: E402
@@ -138,7 +139,7 @@ class BrowsePoolContractTest(unittest.TestCase):
                                      [svc.service_id for svc in slow["services"][kind]], kind)
 
     def test_deadline_between_matches_manual_scan(self):
-        today = date.today()
+        today = today_kst()
         until = today + timedelta(days=30)
         for kwargs in ({}, {"track": "personal"}, {"sido": "인천광역시"}):
             with self.subTest(**kwargs):
@@ -397,7 +398,7 @@ class LiveCatalogLightweightTest(unittest.TestCase):
                             for row in fast["results"]))
 
     def test_deadline_between_matches_full_scan(self):
-        today = date.today()
+        today = today_kst()
         until = today + timedelta(days=30)
         light = self.catalog.deadline_between(start=today, until=until)
         services = self.catalog.services

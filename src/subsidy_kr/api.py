@@ -27,6 +27,7 @@ from typing import Any, Dict, List, Optional
 from . import (agent_report, batch_client, conditions, engine, guides, local_portals, models,
                programs, redact, regions, snapshots, synonyms, usage)
 from .catalog import Catalog
+from .clock import today_kst
 from .version import __version__
 
 SCHEMA_VERSION = "1.1"
@@ -333,7 +334,7 @@ def tool_deadline_calendar(args: Dict[str, Any], catalog: Catalog,
     track = str(args.get("track") or "all").strip().lower()
     if track not in ("all", programs.TRACK_PERSONAL, programs.TRACK_BUSINESS):
         track = "all"
-    today = date.today()
+    today = today_kst()
     until = today + timedelta(days=days)
     sido = str(args.get("sido") or "").strip()
     sigungu = str(args.get("sigungu") or "").strip()

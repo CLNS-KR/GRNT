@@ -27,6 +27,7 @@ from functools import cached_property
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from . import conditions, deadlines, programs, redact, regions, sample_data, sample_programs, synonyms
+from .clock import today_kst, today_kst_iso
 
 # 프로필 없는 둘러보기 결과(건수+종류별 상위 목록)를 몇 조합까지 기억할지 — 작은 요약이라
 # 6개만 둔다(지역·트랙·마감 조합이 바뀌어도 메모리가 늘지 않는다).
@@ -197,7 +198,7 @@ class Service:
         if dl.get("expired"):
             return True
         end_date = dl.get("end_date")
-        if end_date and end_date < date.today().isoformat():
+        if end_date and end_date < today_kst_iso():
             return True
         return False
 
@@ -576,7 +577,7 @@ class Catalog:
         """
         key = ("browse", str(track), bool(business_declared), bool(include_closed),
                sido or "", sigungu or "", int(max_scan), int(per_kind),
-               (today or date.today()).isoformat())
+               (today or today_kst()).isoformat())
         cache = self.memo.get("browse_pools")
         if cache is None:
             cache = {}

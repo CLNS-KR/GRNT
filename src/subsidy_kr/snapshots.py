@@ -24,6 +24,7 @@ import os
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional
 
+from . import clock
 from .cache import KST, now_iso
 from .catalog import data_dir_from_env
 from .redact import mask_object
@@ -47,13 +48,13 @@ def snapshot_dir(data_dir: Optional[str] = None) -> str:
 
 
 def today_kst() -> str:
-    """한국시간 기준 오늘(YYYY-MM-DD).
+    """한국시간 기준 오늘(YYYY-MM-DD) — `clock.today_kst_iso()` 와 같은 값.
 
     CI(GitHub Actions)는 UTC 로 돌아가므로 `date.today()` 를 쓰면 04:00 KST 갱신이
     **전날 날짜** 스냅샷으로 남는다(2026-11-22 04:45 실행이 `2026-11-21.json.gz` 를
-    커밋한 실제 사례). 카탈로그 `meta.snapshot_day` 와 파일 날짜가 어깋지지 않게 KST 로 고정한다.
+    커밋한 실제 사례). 카탈로그 `meta.snapshot_day` 와 파일 날짜가 어긋나지 않게 KST 로 고정한다.
     """
-    return datetime.now(KST).strftime("%Y-%m-%d")
+    return clock.today_kst_iso()
 
 
 def _clip(value: Any, limit: int) -> str:

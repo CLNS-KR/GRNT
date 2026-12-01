@@ -11,6 +11,8 @@ import re
 from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Tuple
 
+from .clock import today_kst
+
 _DATE_RE = re.compile(r"(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})")
 _YEAR_MONTH_RE = re.compile(r"(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*(?:월|\.)(?:\s*중|\s*말|\s*까지)?(?!\s*\d)")
 _SHORT_RE = re.compile(r"(?<!\d)(\d{1,2})\s*[.\-/월]\s*(\d{1,2})\s*일?")
@@ -96,7 +98,7 @@ def _iso(year: str, month: str, day: str) -> Optional[str]:
 def parse_deadline(text: Optional[str], today: Optional[date] = None,
                    title: Optional[str] = None) -> Dict[str, Any]:
     raw = str(text or "").strip()
-    now = today or datetime.now().date()
+    now = today or today_kst()
     base = {"raw": raw, "start_date": None, "end_date": None, "days_left": None,
             "closing_soon": False}
     if not raw:
@@ -185,7 +187,7 @@ def _attach_days_left(result: Dict[str, Any], end_iso: Optional[str],
         end = date.fromisoformat(end_iso)
     except ValueError:
         return
-    now = today or datetime.now().date()
+    now = today or today_kst()
     days = (end - now).days
     result["days_left"] = days
     result["closing_soon"] = 0 <= days <= 30

@@ -255,10 +255,14 @@ class KoreanDateTest(unittest.TestCase):
 
     def test_today_kst_uses_korean_time(self):
         from datetime import datetime, timezone
+
+        from subsidy_kr import clock
         # UTC 2026-11-21 16:30 = KST 2026-11-22 01:30 — UTC 날짜를 쓰면 하루 전날이 된다.
         real = datetime(2026, 11, 21, 16, 30, tzinfo=timezone.utc)
-        with mock.patch.object(snapshots, "datetime") as fake:
+        with mock.patch.object(clock, "datetime") as fake:
             fake.now.side_effect = lambda tz=None: real.astimezone(tz)
+            self.assertEqual(clock.today_kst_iso(), "2026-11-22")
+            # 스냅샷·마감 계산이 모두 같은 기준(clock)을 쓰는지 함께 고정한다.
             self.assertEqual(snapshots.today_kst(), "2026-11-22")
 
 

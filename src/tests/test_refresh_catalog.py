@@ -26,6 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
 from subsidy_kr import refresh_catalog, usage  # noqa: E402
+from subsidy_kr.clock import today_kst, today_kst_iso  # noqa: E402
 
 
 def _row(service_id: str, name: str, deadline: str) -> dict:
@@ -50,7 +51,7 @@ class RefreshCatalogTest(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="grnt-refresh-")
         self.addCleanup(shutil.rmtree, self.root, True)
-        today = date.today()
+        today = today_kst()
         self.rows = [
             _row("T-EXPIRED-PAST", "이미 마감된 제도", _range(today - timedelta(days=60),
                                                             today - timedelta(days=30))),
@@ -260,7 +261,7 @@ class RefreshCatalogTest(unittest.TestCase):
                 "SELECT value_json FROM meta WHERE key = 'index_built_on'").fetchone()[0]
         finally:
             conn.close()
-        self.assertEqual(json.loads(value), date.today().isoformat())
+        self.assertEqual(json.loads(value), today_kst_iso())
 
     def test_report_has_no_personal_terms(self):
         """보고서·로그에 사용자 식별 정보가 새지 않는다(경로·건수만)."""
