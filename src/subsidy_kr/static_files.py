@@ -25,7 +25,18 @@ def base_url(value: Optional[str] = None) -> str:
 
 
 def robots_txt(base: Optional[str] = None) -> str:
+    """robots.txt — 화면·주제·지역 페이지는 열고 API(/v1/)는 닫는다.
+
+    주의: robots.txt 에서 특정 User-agent 그룹이 있으면 그 봇은 `*` 그룹을 쓰지 않는다.
+    (Google 문서: "한 크로서러에는 가장 구체적으로 일치하는 그룹 하나만 적용된다")
+    그래서 Googlebot·Bingbot·AI 크롤러 그룹에도 `Disallow: /v1/` 을 같이 적는다 —
+    봇별 그룹에 `Allow: /` 만 있으면 그 봇들에게는 /v1/ 차단이 사라진다.
+    """
     root = base_url(base)
+    others = ("Yeti", "Googlebot", "Bingbot", "GPTBot", "OAI-SearchBot", "ChatGPT-User",
+              "ClaudeBot", "Claude-SearchBot", "PerplexityBot", "Perplexity-User",
+              "Google-Extended", "Applebot-Extended", "CCBot")
+    groups = "\n".join(f"User-agent: {agent}\nAllow: /\nDisallow: /v1/\n" for agent in others)
     return f"""# GRNT robots.txt
 # 사람용 페이지와 주제·지역 페이지는 공개, API 경로는 색인 제외.
 
@@ -33,46 +44,9 @@ User-agent: *
 Allow: /
 Disallow: /v1/
 
-User-agent: Yeti
-Allow: /
-
-User-agent: Googlebot
-Allow: /
-
-User-agent: Bingbot
-Allow: /
-
-# AI 크롤러·AI 검색: 인용·색인 허용(학습 전용 수집도 막지 않는다).
-User-agent: GPTBot
-Allow: /
-
-User-agent: OAI-SearchBot
-Allow: /
-
-User-agent: ChatGPT-User
-Allow: /
-
-User-agent: ClaudeBot
-Allow: /
-
-User-agent: Claude-SearchBot
-Allow: /
-
-User-agent: PerplexityBot
-Allow: /
-
-User-agent: Perplexity-User
-Allow: /
-
-User-agent: Google-Extended
-Allow: /
-
-User-agent: Applebot-Extended
-Allow: /
-
-User-agent: CCBot
-Allow: /
-
+# 검색·AI 크롤러 — 인용·색인은 허용하고 API 경로는 막는다.
+# (봇별 그룹에는 `*` 그룹 규칙이 상속되지 않으므로 Disallow 를 함께 적는다)
+{groups}
 Sitemap: {root}/sitemap.xml
 # AI·개발자용 안내: {root}/llms.txt
 """
@@ -189,8 +163,8 @@ def llms_txt(catalog: Optional[Catalog] = None, base: Optional[str] = None) -> s
   **값을 읽지 않고 버립니다**(열 이름만 응답에 남김). 매칭은 익명 코드와 조건 코드로만 합니다.
 
 ## 구조화 데이터(JSON-LD)
-- `/` — `Organization` · `WebSite`(SearchAction `?q=`) · `WebApplication` 을 `@graph` 한 덩어리로,
-  서로 `@id` 로 연결해 둘습니다. "GRNT 가 무엇을 하는 서비스인지"를 이 노드들에서 읽으면 됩니다.
+- `/` — `Organization` · `WebSite`(SearchAction `?q=`) · `WebApplication` · `FAQPage`(홈 FAQ 네 문항)을
+  `@graph` 한 덩어리로, 서로 `@id` 로 연결해 둘습니다. "GRNT 가 무엇을 하는 서비스인지"를 이 노드들에서 읽으면 됩니다.
 - `/s/` 와 `/s/{{slug}}` — `CollectionPage` + `ItemList`(항목 수·앞 10건) + `BreadcrumbList`.
 - `/regions/` 와 `/regions/{{slug}}` — `WebPage` + `FAQPage` + `BreadcrumbList`.
 - `/guides/{{slug}}` — `FAQPage`(질문·답 그대로) + `BreadcrumbList`.

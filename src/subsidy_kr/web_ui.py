@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from . import conditions, guides, programs, regions, site_verification
 from .version import __version__
@@ -22,6 +22,49 @@ SERVICE_NAME = "GRNT"
 SERVICE_TITLE_KO = "개인·창업 통합 지원금 판정기"
 SERVICE_TAGLINE = "Grants, simplified."
 SERVICE_SUBTITLE_EN = "KOREA GRANT & SUBSIDY INTELLIGENCE"
+
+# 홈의 짧은 질문-답변 — 화면 FAQ 카드와 JSON-LD `FAQPage` 가 **같은 문장**을 쓴다.
+# AI 검색은 홈에서 바로 답을 인용하므로, 답은 한 문단으로 끝나게 쓰고 확정 판정처럼 읽히는
+# 표현은 쓰지 않는다.
+HOME_FAQ: List[Tuple[str, str]] = [
+    (
+        "GRNT는 무료인가요?",
+        "네. 회원가입·결제 없이 무료로 씁니다. 개인·가구 지원금 판정, 창업·소상공인·기업 "
+        "지원사업 판정, 거래처 일괄 매칭까지 같은 조건으로 제공합니다.",
+    ),
+    (
+        "지원금을 받을 수 있는지 확정해 주나요?",
+        "확정하지 않습니다. 정부24 보조금24가 제도마다 공개한 자격 코드와 K-Startup·기업마당 "
+        "공고의 신청자격을 대조해 받을 가능성 높음 / 조건 확인 필요 / 정보 부족 / 해당 없음 "
+        "네 가지로만 알려 드리며, 최종 수급·선정은 소관기관 심사로 결정됩니다.",
+    ),
+    (
+        "무엇을 입력해야 하나요?",
+        "이름·주민등록번호 없이 나이, 성별, 거주 시·도와 시·군·구, 소득구간, 상황(임신·출산·"
+        "무주택·구직·장애 등)을 고르면 됩니다. 창업·기업은 예비창업/운영 중, 업력, "
+        "소상공인·중소기업, 업종을 고릅니다. 입력값은 판정에만 쓰고 서버에 저장하지 않습니다.",
+    ),
+    (
+        "지자체 지원금도 나오나요?",
+        "네. 시·도와 시·군·구 공고를 같은 카탈로그에 담고, 시·도별 허브(/regions/)에서 "
+        "지역별 공고 수와 마감 입박 목록을 볼 수 있습니다. 지자체 원본의 선정기준이 비어 있으면 "
+        "조건 확인 필요로 표시합니다.",
+    ),
+]
+
+
+def _home_faq_html() -> str:
+    items = "".join(
+        f'<details class="block"><summary>Q. {question}</summary>'
+        f'<div class="block-body"><p class="sub">A. {answer}</p></div></details>'
+        for question, answer in HOME_FAQ
+    )
+    return f"""<section class="card" id="faq">
+      <h2>자주 묻는 질문</h2>
+      <p class="sub">처음 쓰는 분이 먼저 묻는 네 가지만 짧게 정리했습니다. 근거 조문·기준은
+      <a href="/guides/">질문형 가이드</a>에 있습니다.</p>
+      {items}
+    </section>"""
 
 BASE_CSS = """
 :root{
@@ -317,10 +360,11 @@ def _industry_options() -> str:
 
 
 def home_json_ld(root: str) -> str:
-    """홈 구조화 데이터 — Organization · WebSite · WebApplication 을 @id 로 이어 붙인다.
+    """홈 구조화 데이터 — Organization · WebSite · WebApplication · FAQPage 를 @id 로 이어 붙인다.
 
     AI 검색·검색엔진이 "이 사이트가 무엇을 하는 곳인지"를 한 덩어리로 읽게 하고,
     같은 서비스가 여러 @type 으로 흩어져 서로 다른 사이트처럼 보이지 않게 한다.
+    FAQPage 는 홈 화면 FAQ 카드와 같은 문장을 쓴다(`HOME_FAQ` 한 곳에서 생성).
     """
     graph: List[Dict[str, Any]] = [
         {
@@ -367,6 +411,20 @@ def home_json_ld(root: str) -> str:
             "isPartOf": {"@id": root + "/#website"},
             "publisher": {"@id": root + "/#org"},
             "sameAs": ["https://github.com/CLNS-KR/GRNT"],
+        },
+        {
+            "@type": "FAQPage",
+            "@id": root + "/#faq",
+            "isPartOf": {"@id": root + "/#website"},
+            "inLanguage": "ko-KR",
+            "mainEntity": [
+                {
+                    "@type": "Question",
+                    "name": question,
+                    "acceptedAnswer": {"@type": "Answer", "text": answer},
+                }
+                for question, answer in HOME_FAQ
+            ],
         },
     ]
     body = {"@context": "https://schema.org", "@graph": graph}
@@ -419,6 +477,7 @@ def render_page(catalog_meta: Optional[Dict[str, Any]] = None) -> str:
         notice=notice,
         data_note=data_note,
         guides_footer=guides.footer_html(),
+        home_faq=_home_faq_html(),
         share_origin=static_files.base_url(),
         share_keys=",".join(SHARE_PARAM_KEYS),
         share_script=SHARE_SCRIPT,
@@ -1197,6 +1256,8 @@ PAGE_TEMPLATE = """<!doctype html>
     </section>
 
     {guides_footer}
+
+    {home_faq}
 
     <section class="card" id="siblings">
       <h2>같이 쓰는 서비스</h2>

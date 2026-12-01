@@ -46,7 +46,7 @@ class JsonLdTest(unittest.TestCase):
         self.assertEqual(len(blocks), 1)
         graph = blocks[0]["@graph"]
         types = [node["@type"] for node in graph]
-        self.assertEqual(types, ["Organization", "WebSite", "WebApplication"])
+        self.assertEqual(types, ["Organization", "WebSite", "WebApplication", "FAQPage"])
         ids = {node["@id"] for node in graph}
         website = next(node for node in graph if node["@type"] == "WebSite")
         app = next(node for node in graph if node["@type"] == "WebApplication")
@@ -57,6 +57,20 @@ class JsonLdTest(unittest.TestCase):
         self.assertIn("{search_term_string}",
                       website["potentialAction"]["target"]["urlTemplate"])
         self.assertEqual(app["offers"]["price"], "0")
+
+    def test_home_faq_matches_visible_section(self):
+        """홈 FAQPage 는 화면의 FAQ 카드와 같은 문장이어야 한다(숨은 문항 금지)."""
+        page = web_ui.render_page(self.catalog.meta)
+        faq = next(node for node in _blocks(page)[0]["@graph"]
+                   if node["@type"] == "FAQPage")
+        self.assertGreaterEqual(len(faq["mainEntity"]), 3)
+        self.assertIn('id="faq"', page)
+        for item in faq["mainEntity"]:
+            question = item["name"]
+            answer = item["acceptedAnswer"]["text"]
+            self.assertEqual(item["@type"], "Question")
+            self.assertIn(f"Q. {question}", page)
+            self.assertIn(answer, page)
 
     def test_pseo_index_and_item(self):
         index = pseo.render_index(self.catalog)
@@ -146,6 +160,8 @@ class StaticFilesTest(unittest.TestCase):
             self.assertIn(f"User-agent: {crawler}", text, crawler)
             block = text.split(f"User-agent: {crawler}", 1)[1].split("\n\n", 1)[0]
             self.assertIn("Allow: /", block, crawler)
+            # 봇별 그룹에는 `*` 그룹이 상속되지 않으므로 API 차단을 함께 적어야 한다.
+            self.assertIn("Disallow: /v1/", block, crawler)
 
     def test_sitemap_is_valid_xml(self):
         xml = static_files.sitemap_xml(self.catalog, base=BASE)
