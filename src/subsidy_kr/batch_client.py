@@ -1006,14 +1006,17 @@ def _select_top(rows: List[Dict[str, Any]], top_n: int, *,
                emphasis: int = 0) -> List[Dict[str, Any]]:
     """거래처에 보낼 3~5건 — 묶음별 대표를 먼저 넣고 남은 자리는 우선순위 순으로 채운다.
 
-    `emphasis` 는 거래처가 밝힌 고용 이슈와 맞는 공고를 앞자리에 넣는 수입니다(최대 2).
+    `emphasis` 는 거래처가 밝힌 고용 이슈와 맞는 공고를 추천에 확보하는 수입니다(최대 2).
     """
     picked: List[Dict[str, Any]] = []
     seen = set()
+    # 이슈 공고를 **골라서** 먼저 담는다. `rows` 는 마감 임박이 앞에 오는 순서라
+    # (agent_report._sort_key 의 urgency), 앞에서부터 세면 마감 임박 공고가 다섯 자리를
+    # 채운 날에는 이슈 공고가 뒤에 남아 아예 담기지 않는다(2026-12-03 실데이터 사례).
     for row in rows:
         if len(picked) >= min(2, emphasis):
             break
-        if id(row) in seen:
+        if not row.get("employment_hits") or id(row) in seen:
             continue
         picked.append(row)
         seen.add(id(row))
