@@ -17,7 +17,7 @@ import json
 import os
 import sys
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.dirname(HERE)
@@ -25,7 +25,8 @@ PROJECT = os.path.dirname(SRC)
 sys.path.insert(0, SRC)
 
 from subsidy_kr import batch_client, engine, programs  # noqa: E402
-from subsidy_kr.catalog import load_catalog, sample_catalog  # noqa: E402
+from subsidy_kr.catalog import Catalog, load_catalog, normalize_service, sample_catalog  # noqa: E402
+from subsidy_kr.clock import today_kst  # noqa: E402
 
 REAL_CATALOG = os.path.join(PROJECT, "data", "gov24", "catalog.json")
 HAS_DATA = os.path.exists(REAL_CATALOG) or os.path.exists(REAL_CATALOG + ".gz")
@@ -56,6 +57,39 @@ def _card(**overrides):
     }
     card.update({key: value for key, value in overrides.items() if key in card})
     return card
+
+
+def _period(start_offset: int, end_offset: int) -> str:
+    """오늘 기준 `start_offset`~`end_offset` 일 뒤 신청기간 문구(기업마당 형식).
+
+    날짜를 문자로 박아 두면 달력이 그 날을 지나는 순간 '마감'으로 걸러져, 시험이
+    데이터가 아니라 오늘 날짜에 따라 깨진다(2026-12-04 내장 샘플 수출바우처 사례).
+    """
+    begin = today_kst() + timedelta(days=start_offset)
+    end = today_kst() + timedelta(days=end_offset)
+    return (f"{begin.year}. {begin.month}. {begin.day}. ~ "
+            f"{end.year}. {end.month}. {end.day}.")
+
+
+def _bizinfo_row(notice_id, name, *, period, target="중소기업", field="경영",
+                 hashtags="경영,전국,중소기업", summary="사업 안내입니다."):
+    """기업마당 출력규격 그대로의 1행 — 신청기간만 오늘 기준으로 받는다."""
+    return {
+        "pblancId": notice_id, "pblancNm": name, "jrsdInsttNm": "중소벤처기업부",
+        "excInsttNm": "중소벤처기업진흥공단", "bsnsSumryCn": summary,
+        "pldirSportRealmLclasCodeNm": field, "reqstBeginEndDe": period,
+        "trgetNm": target, "hashtags": hashtags, "reqstMthPapersCn": "온라인 접수",
+        "refrncNm": "문의 000-0000", "pblancUrl": "https://example.test/notice",
+        "rceptEngnHmpgUrl": "", "creatPnttm": "2026-11-01 09:00:00",
+        "updtPnttm": "2026-11-01 09:00:00", "inqireCo": 0,
+    }
+
+
+def _fixture_catalog(rows) -> Catalog:
+    """기업마당 행 → 카탈로그. 정규화 경로는 실데이터와 같게 둔다."""
+    return Catalog([normalize_service(programs.normalize_bizinfo(row), source="bizinfo")
+                    for row in rows],
+                   {"catalog_state": "sample", "source_note_ko": "시험용 고정 픽스처"})
 
 
 class InputParseTest(unittest.TestCase):
@@ -220,15 +254,18 @@ class ScoreAndRankTest(unittest.TestCase):
         self.assertGreater(with_term, without)
 
     def test_select_top_puts_emphasis_first(self):
+        # 마감 임박(urgency 0) 공고가 앞에 오는 순서에서도, 고용 이슈가 맞는 공고는 담는다.
         rows = []
         for index in range(4):
             rows.append({"category": ["small_business", "sme", "labor", "finance_tax"][index],
                          "priority": {"tier": "medium", "score": 4},
-                         "days_left": 20, "name": f"row-{index}", "service_id": f"r{index}"})
-        rows[2]["employment_hits"] = ("youth",)
+                         "days_left": 2, "name": f"row-{index}", "service_id": f"r{index}"})
+        rows[3]["employment_hits"] = ("youth",)
         rows.sort(key=batch_client.agent_report._sort_key)
-        picked = batch_client._select_top(rows, 3, emphasis=1)
-        self.assertIn("r2", [row["service_id"] for row in picked])
+        without = [row["service_id"] for row in batch_client._select_top(rows, 3)]
+        self.assertNotIn("r3", without)   # 이슈를 밝히지 않으면 뒤로 밀린다
+        picked = [row["service_id"] for row in batch_client._select_top(rows, 3, emphasis=1)]
+        self.assertIn("r3", picked)       # 이슈를 밝히면 추천 3건 안에 든다
 
 
 class ExclusionAndFitTest(unittest.TestCase):
@@ -310,11 +347,24 @@ class EntityDeclarationTest(unittest.TestCase):
         self.assertNotIn("KSU-900005", ids)   # 소상공인 전용
 
     def test_startup_declaration_keeps_sme_programs(self):
-        ids, client = self._ids({"client_ref": "E-2", "업종": "도소매", "기업형태": "창업기업",
-                                 "직원수구간": "5명", "연매출": "5억", "업력": "5",
-                                 "지역": "경기도 성남시"})
-        self.assertTrue(ids)
-        self.assertIn("BIZ-PBLN_900000000000010", ids)  # 중소기업 수출바우처
+        # 기업 형태 판정만 보는 시험이라, 신청기한을 오늘 기준으로 잡은 픽스처로 같은 조건을 만든다.
+        # (내장 샘플의 수출바우처는 기한이 2026-12-03 으로 박혀 있어 12-04 부터 '마감'으로 걸러졌다.)
+        catalog = _fixture_catalog([
+            _bizinfo_row("PBLN_TEST_SME", "2026년 중소기업 수출바우처 참여기업 모집",
+                         period=_period(1, 30), field="수출",
+                         hashtags="수출,전국,제조업,중소기업"),
+            _bizinfo_row("PBLN_TEST_SB", "2026년 소상공인 경영안정자금",
+                         period=_period(1, 30), target="소상공인", field="금융",
+                         hashtags="금융,전국,소상공인"),
+        ])
+        payload = batch_client.match_clients(catalog, {"csv": _csv([
+            {"client_ref": "E-2", "업종": "도소매", "기업형태": "창업기업",
+             "직원수구간": "5명", "연매출": "5억", "업력": "5",
+             "지역": "경기도 성남시"}])})
+        client = payload["clients"][0]
+        ids = [match["service_id"] for match in client["matches"]]
+        self.assertIn("BIZ-PBLN_TEST_SME", ids)     # 창업기업으로 신고해도 중소기업 공고는 유지
+        self.assertNotIn("BIZ-PBLN_TEST_SB", ids)   # 소상공인 전용은 빠진다
         self.assertTrue(any("기업 형태는 입력값" in note for note in client["notes_ko"]))
 
     def test_declared_small_business_over_limit_is_flagged(self):
@@ -431,15 +481,28 @@ class LiveRefinementTest(unittest.TestCase):
     def setUpClass(cls):
         cls.catalog = load_catalog(REAL_CATALOG)
 
-    def test_employment_issue_surfaces_in_top_matches(self):
+    def test_employment_issue_is_used_or_explained(self):
+        """실데이터에서도 고용 이슈를 밝힌 거래처의 리포트는 스스로 모순되지 않는다.
+
+        상위 5건은 그날 마감 임박 공고에 따라 바뀐다. '이슈 공고가 항상 든다'로 고정하면
+        카탈로그가 갱신될 때마다 CI 가 멈춘다(2026-12-03 run 47201476280 — 마감 임박 공고
+        다섯 건이 앞자리를 채웠다). 지켜야 할 계약은 '이슈가 드러난 후보를 추천에 넣거나,
+        넣지 못한 이유와 우회로를 문구로 밝힌다'이다. 이슈 공고가 밀려도 반드시 추천에
+        들어가는지는 아래 `EmploymentRefinementTest` 가 고정 픽스처로 확인한다.
+        """
         payload = batch_client.match_clients(self.catalog, {"csv": _csv([
             {"client_ref": "L-1", "업종": "서비스", "고용이슈": "육아휴직",
              "직원수구간": "10~49명", "연매출": "3억", "업력": "9",
              "지역": "서울특별시 마포구"}])})
-        matches = payload["clients"][0]["matches"]
-        self.assertTrue(matches)
-        self.assertTrue(any(match["employment_hits_ko"] for match in matches),
-                        [match["name"] for match in matches])
+        client = payload["clients"][0]
+        self.assertTrue(client["matches"])
+        hits = [match for match in client["matches"] if match["employment_hits_ko"]]
+        explained = any("고용 이슈" in note for note in client.get("notes_ko") or [])
+        self.assertTrue(hits or explained, [match["name"] for match in client["matches"]])
+        if not hits:
+            # 문구로 밝힌다면 무엇을 하면 되는지까지 알려 준다.
+            self.assertTrue(any("keyword" in note for note in client["notes_ko"]),
+                            client["notes_ko"])
 
     def test_no_identity_in_large_refined_batch(self):
         rows = [{"client_ref": f"P-{index:03d}", "상호명": f"가상상사{index}",
@@ -453,6 +516,50 @@ class LiveRefinementTest(unittest.TestCase):
             self.assertNotIn(value, text)
         self.assertEqual(payload["summary"]["clients"], 30)
         self.assertGreater(payload["summary"]["matches"], 0)
+
+
+class EmploymentRefinementTest(unittest.TestCase):
+    """고용 이슈 정제 — 이슈 공고가 마감 임박 공고에 밀려도 추천에 들어오는지.
+
+    실데이터는 날마다 바뀌어 "앞자리에 든다"를 고정할 수 없다. 대신 2026-12-03 에
+    문제를 일으킨 바로 그 모양 — 마감 임박 공고 5건 + 멀리 마감되는 이슈 공고 1건 — 을
+    기한을 오늘 기준으로 잡은 픽스처로 고정해 둔다.
+    """
+    @classmethod
+    def setUpClass(cls):
+        rows = [_bizinfo_row(f"PBLN_TEST_JOB{index}", f"2026년 인력 채용지원 사업 {index}",
+                             period=_period(0, 3), field="고용", hashtags="고용,전국,중소기업")
+                for index in range(1, 6)]
+        rows.append(_bizinfo_row("PBLN_TEST_LEAVE", "2026년 육아휴직 대체인력 채용지원금",
+                                 period=_period(10, 40), field="고용", hashtags="고용,전국,중소기업"))
+        cls.catalog = _fixture_catalog(rows)
+        cls.client = {"client_ref": "L-1", "업종": "서비스", "직원수구간": "10~49명",
+                      "연매출": "3억", "업력": "9", "지역": "서울특별시 마포구"}
+
+    def _client(self, **overrides):
+        payload = batch_client.match_clients(
+            self.catalog, {"csv": _csv([dict(self.client, **overrides)])})
+        return payload["clients"][0]
+
+    def test_employment_issue_reaches_recommendation(self):
+        client = self._client(고용이슈="육아휴직")
+        found = [row for row in client["matches"] if row["service_id"] == "BIZ-PBLN_TEST_LEAVE"]
+        self.assertTrue(found, [row["name"] for row in client["matches"]])
+        self.assertEqual(found[0]["employment_hits_ko"], ["육아휴직·대체인력"])
+
+    def test_without_employment_issue_deadline_urgency_wins(self):
+        # 이슈를 밝히지 않으면 마감 임박 5건이 상위를 채운다 — 이슈 공고가 원래 밀리는 조건임을 고정.
+        client = self._client()
+        self.assertNotIn("BIZ-PBLN_TEST_LEAVE",
+                         [row["service_id"] for row in client["matches"]])
+
+    def test_employment_issue_does_not_change_verdict(self):
+        tagged = {row["service_id"]: row["verdict"]["code"]
+                  for row in self._client(고용이슈="육아휴직")["matches"]}
+        plain = {row["service_id"]: row["verdict"]["code"] for row in self._client()["matches"]}
+        for service_id, code in tagged.items():
+            if service_id in plain:
+                self.assertEqual(plain[service_id], code)
 
 
 if __name__ == "__main__":
